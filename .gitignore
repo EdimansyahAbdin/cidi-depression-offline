@@ -1,0 +1,6 @@
+# never commit the plaintext app
+CIDI_Depression_Offline*.html
+*.sas
+*.docx
+__pycache__/
+.pagepw

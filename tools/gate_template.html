@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>CIDI 3.0 Depression Module — Protected</title>
+<style>
+:root{--pri:#1f5f5b;--pri2:#2b7a74;--ink:#1d2a33;--mut:#5f6f7a;--line:#dde3e7}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f6f5;color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;padding:1rem}
+.box{background:#fff;border:1px solid var(--line);border-radius:14px;padding:2rem 2rem 1.6rem;width:min(400px,100%);box-shadow:0 10px 30px #1d2a3310}
+.logo{width:44px;height:44px;border-radius:10px;background:var(--pri);color:#fff;display:grid;place-items:center;font-weight:700;margin-bottom:1rem}
+h1{font-size:1.25rem;margin:0 0 .2rem}p{color:var(--mut);font-size:.9rem;margin:0 0 1.2rem}
+label{font-size:.85rem;font-weight:600}
+input[type=password]{width:100%;font:inherit;font-size:16px;padding:.65rem .8rem;border:1px solid #c9d2d8;border-radius:8px;margin:.35rem 0 .8rem}
+input[type=password]:focus{outline:2px solid var(--pri2);border-color:var(--pri2)}
+.chk{display:flex;gap:.5rem;align-items:center;font-weight:400;font-size:.85rem;color:var(--mut);margin-bottom:1rem}
+button{width:100%;min-height:44px;background:var(--pri);color:#fff;border:0;border-radius:8px;font:inherit;font-weight:600;cursor:pointer}
+button:hover{background:var(--pri2)}button:disabled{opacity:.6;cursor:wait}
+.err{color:#b3261e;font-size:.88rem;min-height:1.3em;margin:.7rem 0 0}
+.foot{font-size:.75rem;color:#8a979f;margin-top:1.2rem;text-align:center}
+</style>
+</head>
+<body>
+<form class="box" id="f" autocomplete="off">
+  <div class="logo">D</div>
+  <h1>CIDI 3.0 Depression Module</h1>
+  <p>This page is password protected. The application is encrypted and opens only in your browser once the password is correct.</p>
+  <label for="pw">Password</label>
+  <input type="password" id="pw" autocomplete="current-password" autofocus required>
+  <label class="chk"><input type="checkbox" id="keep"> Keep unlocked in this tab</label>
+  <button id="go" type="submit">Unlock</button>
+  <div class="err" id="err" role="alert"></div>
+  <div class="foot">AES-256-GCM · PBKDF2-SHA256 · decrypted locally, nothing is sent anywhere</div>
+</form>
+<script>
+{
+  const P = /*PAYLOAD*/null;
+  const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  const SKEY = 'cidi_dep_gate_pw';
+  async function decrypt(pw) {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b64(P.s), iterations: P.it }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(P.i) }, key, b64(P.c));
+    return new TextDecoder().decode(pt);
+  }
+  function open(html) { document.open(); document.write(html); document.close(); }
+  const f = document.getElementById('f'), err = document.getElementById('err'), go = document.getElementById('go');
+  async function attempt(pw, remember) {
+    go.disabled = true; go.textContent = 'Unlocking…'; err.textContent = '';
+    try {
+      const html = await decrypt(pw);
+      try { if (remember) sessionStorage.setItem(SKEY, pw); } catch (e) {}
+      open(html);
+    } catch (e) {
+      try { sessionStorage.removeItem(SKEY); } catch (x) {}
+      err.textContent = (window.crypto && crypto.subtle) ? 'Incorrect password.' : 'This browser cannot decrypt the page (needs HTTPS and Web Crypto).';
+      go.disabled = false; go.textContent = 'Unlock'; document.getElementById('pw').select();
+    }
+  }
+  f.addEventListener('submit', (e) => { e.preventDefault(); attempt(document.getElementById('pw').value, document.getElementById('keep').checked); });
+  try { const saved = sessionStorage.getItem(SKEY); if (saved) attempt(saved, true); } catch (e) {}
+}
+</script>
+</body>
+</html>

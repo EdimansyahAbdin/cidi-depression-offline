@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Page password tool</title>
+<style>
+:root{--pri:#1f5f5b;--pri2:#2b7a74;--ink:#1d2a33;--mut:#5f6f7a;--line:#dde3e7}
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6f5;color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+main{max-width:720px;margin:0 auto;padding:2rem 1rem 4rem}
+h1{font-size:1.5rem;margin:0 0 .3rem}h2{font-size:1.05rem;margin:0 0 .6rem}
+.lead{color:var(--mut);margin:0 0 1.4rem}
+section{background:#fff;border:1px solid var(--line);border-radius:12px;padding:1.2rem 1.3rem;margin-bottom:1rem}
+label{display:block;font-size:.85rem;font-weight:600;margin:.7rem 0 .25rem}
+input{width:100%;font:inherit;font-size:16px;padding:.55rem .7rem;border:1px solid #c9d2d8;border-radius:8px}
+input:focus{outline:2px solid var(--pri2)}
+button{min-height:44px;margin-top:1rem;background:var(--pri);color:#fff;border:0;border-radius:8px;padding:0 1.2rem;font:inherit;font-weight:600;cursor:pointer}
+button:disabled{opacity:.6}
+.msg{margin-top:.8rem;font-size:.9rem}.ok{color:#1e7d4f}.bad{color:#b3261e}
+ol{padding-left:1.2rem;color:var(--mut);font-size:.9rem}
+.tabs{display:flex;gap:.4rem;margin-bottom:1rem}.tabs button{margin:0;background:#fff;color:var(--pri);border:1px solid var(--line)}.tabs button.on{background:var(--pri);color:#fff}
+</style>
+</head>
+<body>
+<main>
+  <h1>Page password tool</h1>
+  <p class="lead">Produces a new <b>index.html</b> for the protected page. Everything happens in this browser; passwords and the app never leave it. After downloading, upload the file to the repository to replace <b>index.html</b>.</p>
+  <div class="tabs"><button class="on" data-t="pw">Change password</button><button data-t="ver">Publish a new app version</button></div>
+
+  <section id="t-pw">
+    <h2>Change the password</h2>
+    <label for="src1">Current index.html (leave empty to use the live one)</label>
+    <input type="file" id="src1" accept=".html">
+    <label for="old">Current password</label><input type="password" id="old" autocomplete="current-password">
+    <label for="new1">New password (at least 12 characters)</label><input type="password" id="new1" autocomplete="new-password">
+    <label for="new2">Repeat new password</label><input type="password" id="new2" autocomplete="new-password">
+    <button id="doPw">Re-encrypt and download index.html</button>
+    <div class="msg" id="m1"></div>
+  </section>
+
+  <section id="t-ver" hidden>
+    <h2>Encrypt a new version of the app</h2>
+    <label for="app">New app file (e.g. CIDI_Depression_Offline.html)</label><input type="file" id="app" accept=".html">
+    <label for="src2">Current index.html (leave empty to use the live one)</label><input type="file" id="src2" accept=".html">
+    <label for="pw2">Current password (it stays the same)</label><input type="password" id="pw2" autocomplete="current-password">
+    <button id="doVer">Encrypt and download index.html</button>
+    <div class="msg" id="m2"></div>
+  </section>
+
+  <section>
+    <h2>Then publish it</h2>
+    <ol><li>Open the repository on GitHub and choose <b>Add file → Upload files</b>.</li>
+      <li>Drop the downloaded <b>index.html</b> and commit to <b>main</b>.</li>
+      <li>GitHub Pages updates within a minute or two. Anyone who kept the page unlocked in a tab will be asked for the password again.</li></ol>
+  </section>
+</main>
+<script>
+{
+  const ITER = 600000;
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  const tob64 = (u) => { let s = ''; const a = new Uint8Array(u); for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000)); return btoa(s); };
+  const RE = /const P = (\{.*?\});/s;
+  async function key(pw, salt, it, use) {
+    const base = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: it }, base, { name: 'AES-GCM', length: 256 }, false, [use]);
+  }
+  async function decryptPage(html, pw) {
+    const m = html.match(RE); if (!m) throw new Error('That file is not a protected index.html.');
+    const P = JSON.parse(m[1]);
+    try { return dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(P.i) }, await key(pw, b64(P.s), P.it, 'decrypt'), b64(P.c))); }
+    catch (e) { throw new Error('Current password is incorrect.'); }
+  }
+  async function encryptInto(template, plainBytes, pw) {
+    const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await key(pw, salt, ITER, 'encrypt'), plainBytes);
+    const P = { v: 1, kdf: 'PBKDF2-SHA256', it: ITER, s: tob64(salt), i: tob64(iv), c: tob64(ct) };
+    return template.replace(RE, () => 'const P = ' + JSON.stringify(P) + ';');
+  }
+  async function current(input) {
+    if (input.files[0]) return input.files[0].text();
+    const r = await fetch('./index.html', { cache: 'no-store' }); if (!r.ok) throw new Error('Could not load the live index.html — choose the file instead.');
+    return r.text();
+  }
+  function save(text) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/html' })); a.download = 'index.html'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
+  const say = (el, t, ok) => { el.textContent = t; el.className = 'msg ' + (ok ? 'ok' : 'bad'); };
+  document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
+    document.getElementById('t-pw').hidden = b.dataset.t !== 'pw'; document.getElementById('t-ver').hidden = b.dataset.t !== 'ver';
+  }));
+  document.getElementById('doPw').addEventListener('click', async (e) => {
+    const m = document.getElementById('m1'), btn = e.currentTarget; const n1 = document.getElementById('new1').value, n2 = document.getElementById('new2').value;
+    if (n1.length < 12) return say(m, 'Choose a new password of at least 12 characters.');
+    if (n1 !== n2) return say(m, 'The two new passwords do not match.');
+    btn.disabled = true; say(m, 'Working…', true);
+    try { const page = await current(document.getElementById('src1')); const app = await decryptPage(page, document.getElementById('old').value); save(await encryptInto(page, enc.encode(app), n1)); say(m, 'Done — index.html downloaded. Upload it to the repository.', true); }
+    catch (err) { say(m, err.message); } finally { btn.disabled = false; }
+  });
+  document.getElementById('doVer').addEventListener('click', async (e) => {
+    const m = document.getElementById('m2'), btn = e.currentTarget; const f = document.getElementById('app').files[0];
+    if (!f) return say(m, 'Choose the new app file.');
+    btn.disabled = true; say(m, 'Working…', true);
+    try { const page = await current(document.getElementById('src2')); const pw = document.getElementById('pw2').value; await decryptPage(page, pw); save(await encryptInto(page, new Uint8Array(await f.arrayBuffer()), pw)); say(m, 'Done — index.html downloaded. Upload it to the repository.', true); }
+    catch (err) { say(m, err.message); } finally { btn.disabled = false; }
+  });
+}
+</script>
+</body>
+</html>
