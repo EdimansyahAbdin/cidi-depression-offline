@@ -23,18 +23,12 @@ Because the ciphertext is public, the password is the only protection: keep it l
 | `tools/encrypt.py` | Same encryption from the command line (`pip install cryptography`) |
 | `tools/gate_template.html` | Password-prompt template used by `encrypt.py` |
 
-## Change the password or publish a new version
+## Updating the page
 
-1. Open `https://edimansyahabdin.github.io/cidi-depression-offline/admin.html`.
-2. **Change password:** enter the current and new password → downloads a new `index.html`.
-   **New app version:** choose the new `CIDI_Depression_Offline.html` and enter the current password → downloads a new `index.html`.
-3. On GitHub: **Add file → Upload files**, drop `index.html`, commit to `main`. Pages updates in a minute or two.
+The page is rebuilt automatically from a private source repository. Editing the questions there and committing runs the tests, encrypts the app and replaces `index.html` here within a couple of minutes.
 
-Command-line alternative:
-
-```bash
-CIDI_PAGE_PASSWORD='your-password' python3 tools/encrypt.py CIDI_Depression_Offline.html
-```
+- **Change the password:** update the `PAGE_PASSWORD` secret in the private source repository, then re-run its "Test, encrypt and publish" workflow (Actions tab → Run workflow).
+- **`admin.html`** is a manual fallback only. A page uploaded by hand is overwritten by the next automatic publish.
 
 ## Data
 
